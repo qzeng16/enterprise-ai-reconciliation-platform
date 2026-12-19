@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.api.v1.documents import router as documents_router
 from app.core.config import settings
 
 api_router = APIRouter()
@@ -12,3 +13,6 @@ def get_application_info() -> dict:
         "version": settings.app_version,
         "environment": settings.app_env,
     }
+
+
+api_router.include_router(documents_router)

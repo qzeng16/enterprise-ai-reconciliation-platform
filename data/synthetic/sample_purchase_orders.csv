@@ -1,0 +1,4 @@
+po_number,supplier_code,supplier_name,order_date,currency,line_number,sku,description,quantity,unit_price
+PO-1001,SUP-001,Synthetic Supplier,2026-12-01,USD,1,LAP-001,Laptop,10,800.00
+PO-1001,SUP-001,Synthetic Supplier,2026-12-01,USD,2,MON-001,Monitor,20,200.00
+PO-1001,SUP-001,Synthetic Supplier,2026-12-01,USD,3,KEY-001,Keyboard,30,50.00

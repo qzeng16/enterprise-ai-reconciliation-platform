@@ -26,6 +26,7 @@ frontend/coverage/
 
 # Local storage
 storage/
+!/backend/app/integrations/storage/
 uploads/
 logs/
 *.log
