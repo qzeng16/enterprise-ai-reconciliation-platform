@@ -1,0 +1,96 @@
+"""Process a claimed job using independent SQLAlchemy transaction boundaries."""
+
+import logging
+from collections.abc import Callable
+from uuid import UUID
+
+from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.orm import Session
+
+from app.domain.reconciliation import ReconciliationInputError
+from app.integrations.llm.provider import (
+    AIInvalidOutput,
+    AIProviderError,
+    AIUnavailable,
+    LLMProvider,
+)
+from app.integrations.storage.local import LocalStorage
+from app.services.ai_service import (
+    AIConflict,
+    AIInputError,
+    AIMissingResource,
+    AIService,
+)
+from app.services.job_service import ClaimedJob, claim, finish
+from app.services.reconciliation_service import (
+    InvalidRunInput,
+    MissingDocumentError,
+    ReconciliationService,
+    SourceIntegrityError,
+)
+
+logger = logging.getLogger(__name__)
+SessionFactory = Callable[[], Session]
+
+
+def perform(
+    db: Session, job: ClaimedJob, storage: LocalStorage, provider: LLMProvider
+) -> dict:
+    if job.kind == "RECONCILE":
+        record, _ = ReconciliationService(db, storage).create(
+            job.payload["document_ids"]
+        )
+        return {"resource_type": "reconciliation", "resource_id": record.id}
+    ai = AIService(db, storage, provider)
+    if job.kind == "EXTRACT":
+        record, _ = ai.create_extraction(job.payload["document_id"])
+        return {"resource_type": "extraction", "resource_id": record.id}
+    if job.kind == "EXPLAIN":
+        record, _ = ai.create_explanation(job.payload["anomaly_id"])
+        return {"resource_type": "explanation", "resource_id": record.id}
+    raise ValueError("Unknown job kind")
+
+
+def classify(exc: Exception) -> tuple[str, str, bool]:
+    if isinstance(exc, AIProviderError):
+        return "PROVIDER_ERROR", "AI provider request failed", exc.retryable
+    if isinstance(exc, (OperationalError, InterfaceError)):
+        return "DATABASE_UNAVAILABLE", "Database operation failed", True
+    if isinstance(exc, AIUnavailable):
+        return "AI_DISABLED", "AI is disabled or not configured", False
+    if isinstance(exc, AIInvalidOutput):
+        return "AI_INVALID_OUTPUT", "AI response failed validation", False
+    if isinstance(exc, (MissingDocumentError, AIMissingResource)):
+        return "RESOURCE_NOT_FOUND", "Input resource was not found", False
+    if isinstance(
+        exc, (InvalidRunInput, ReconciliationInputError, AIConflict, AIInputError)
+    ):
+        return "INVALID_INPUT", "Input failed business validation", False
+    if isinstance(exc, (SourceIntegrityError, OSError)):
+        return "SOURCE_ERROR", "Stored document could not be verified or read", False
+    return "INTERNAL_ERROR", "Job failed unexpectedly", False
+
+
+def execute_job(
+    job_id: UUID,
+    session_factory: SessionFactory,
+    storage: LocalStorage,
+    provider_factory: Callable[[], LLMProvider],
+) -> None:
+    with session_factory() as db:
+        claimed = claim(db, job_id)
+    if claimed is None:
+        return
+    logger.info("Job started job_id=%s attempt=%s", job_id, claimed.attempt_count)
+    try:
+        with session_factory() as db:
+            result = perform(db, claimed, storage, provider_factory())
+    except Exception as exc:
+        code, message, retryable = classify(exc)
+        logger.warning("Job execution failed job_id=%s error_code=%s", job_id, code)
+        with session_factory() as db:
+            finish(db, claimed, error=(code, message), retryable=retryable)
+        return
+    with session_factory() as db:
+        finalized = finish(db, claimed, result=result)
+    logger.info("Job finished job_id=%s finalized=%s", job_id, finalized)

@@ -88,11 +88,12 @@ def test_document_query_and_preview(client):
 @pytest.mark.parametrize(
     ("name", "content", "code"),
     [
-        ("test.pdf", b"test", 415),
+        ("test.exe", b"test", 415),
+        ("test.pdf", b"test", 422),
         ("empty.csv", b"", 422),
         ("bad.csv", b'sku,quantity\n"missing quote,10\n', 422),
     ],
-    ids=["unsupported", "empty", "malformed"],
+    ids=["unsupported", "invalid-pdf", "empty", "malformed"],
 )
 def test_rejected_file_leaves_no_data(client, tmp_path, name, content, code):
     before = client.get(URL).json()
@@ -109,3 +110,82 @@ def test_file_size_limit(client, tmp_path):
     response = upload(client, content=b"x" * (MAX_FILE_SIZE + 1))
     assert response.status_code == 413
     assert list(tmp_path.iterdir()) == []
+
+
+def test_three_way_csv_uploads(client, tmp_path):
+    from scripts.generate_synthetic_data import generate
+
+    inputs = tmp_path / "fixtures"
+    generate(inputs)
+    for name, kind, count in (
+        ("purchase_orders.csv", "PURCHASE_ORDER", 9),
+        ("goods_receipts.csv", "GOODS_RECEIPT", 10),
+        ("invoices.csv", "INVOICE", 12),
+        ("resubmissions.csv", "INVOICE", 1),
+    ):
+        response = client.post(
+            URL,
+            files={"file": (name, (inputs / name).read_bytes(), "text/csv")},
+            data={"document_type": kind},
+        )
+        assert response.status_code == 201
+        body = response.json()
+        assert body["row_count"] == count
+        assert body["document_type"] == kind
+        preview = client.get(f"{URL}/{body['id']}/preview", params={"limit": 1})
+        assert preview.status_code == 200
+        assert preview.json()["row_count"] == count
+        assert len(preview.json()["rows"]) == 1
+        validation = client.get(f"{URL}/{body['id']}/validation")
+        assert validation.status_code == 200
+        assert validation.json()["valid"] is True
+        assert validation.json()["normalized_row_count"] == count
+
+
+def test_business_validation_of_uploaded_purchase_order(client):
+    sample = PROJECT_ROOT / "data" / "synthetic" / "sample_purchase_orders.csv"
+    response = upload(client, sample.name, sample.read_bytes())
+    assert response.status_code == 201
+    doc_id = response.json()["id"]
+    result = client.get(f"{URL}/{doc_id}/validation")
+    assert result.status_code == 200
+    assert result.json() == {
+        "document_id": doc_id,
+        "valid": True,
+        "row_count": 3,
+        "normalized_row_count": 3,
+        "error_count": 0,
+        "errors": [],
+        "errors_truncated": False,
+    }
+    assert client.get(f"{URL}/{doc_id}").json()["status"] == "PARSED"
+
+
+def test_business_validation_preserves_invalid_upload(client):
+    sample = PROJECT_ROOT / "data" / "synthetic" / "sample_purchase_orders.csv"
+    invalid = sample.read_bytes().replace(b",10,800.00", b",-10,800.00")
+    response = upload(client, sample.name, invalid)
+    assert response.status_code == 201
+    doc_id = response.json()["id"]
+    result = client.get(f"{URL}/{doc_id}/validation")
+    assert result.status_code == 200
+    body = result.json()
+    assert body["valid"] is False and body["row_count"] == 3
+    assert body["normalized_row_count"] == 0 and body["error_count"] == 1
+    assert body["errors"][0]["field"] == "quantity"
+    assert body["errors"][0]["record_number"] == 1
+    assert client.get(f"{URL}/{doc_id}/preview").json()["rows"][0]["quantity"] == "-10"
+    assert client.get(f"{URL}/{doc_id}").json()["status"] == "PARSED"
+
+
+def test_business_validation_missing_document(client):
+    assert client.get(f"{URL}/-1/validation").status_code == 404
+
+
+def test_business_validation_checks_stored_checksum(client, tmp_path):
+    response = upload(client)
+    assert response.status_code == 201
+    doc_id = response.json()["id"]
+    (stored_file,) = tmp_path.iterdir()
+    stored_file.write_bytes(b"sku,quantity\nLAP-001,11\nMON-001,20\n")
+    assert client.get(f"{URL}/{doc_id}/validation").status_code == 500

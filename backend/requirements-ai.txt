@@ -1,0 +1,3 @@
+# AI transport and local text-PDF extraction (install with base requirements).
+httpx==0.29.0
+pypdf==6.21.4

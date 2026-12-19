@@ -39,3 +39,9 @@ logs/
 # Temporary files
 *.tmp
 *.swp
+
+# Reproducible synthetic fixtures
+/data/synthetic/three_way/
+
+# Reproducible synthetic PDF fixtures
+/data/synthetic/ai_pdf/

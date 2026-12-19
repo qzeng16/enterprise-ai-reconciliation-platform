@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-Phase 1 - Backend and database.
+Phase 2 - AI workflow and asynchronous processing.
 
 ## Completed
 
@@ -16,24 +16,39 @@ Phase 1 - Backend and database.
 - Step 1.1 - FastAPI configuration, liveness and application info.
 - Step 1.2 - PostgreSQL connection, sessions and readiness checks.
 - Step 1.3 - Eight business tables at Alembic revision `155a78e36ecf`.
-- Local baseline after reconnecting PostgreSQL: 11 tests passed, 1 warning.
+- Step 1.4 - 27 tests passed on macOS with one deprecation warning.
+  The sample purchase order upload returned HTTP 201 and PARSED. The preview
+  showed three lines for PO-1001 (laptop, monitor and keyboard).
+
+- Step 1.5 - 33 tests passed on macOS with one deprecation warning.
+  Reproducible synthetic three-way matching fixtures cover ten scenarios.
+  The expected labels remain separate from application input.
+
+- Step 1.6 - 74 tests passed on macOS with one deprecation warning.
+  Typed input normalization and validation endpoint are implemented.
+
+- Step 1.7 - 97 tests passed on macOS with one deprecation warning.
+  Deterministic three-way reconciliation and synthetic evaluation are implemented.
+  See [the reconciliation contract](reconciliation.md).
+
+- Step 1.8 - 118 tests passed on macOS with one deprecation warning.
+  PostgreSQL reconciliation snapshots, REST APIs and integration tests are implemented.
+  See [the reconciliation API](reconciliation-api.md).
+
+- Step 2.1 - 148 tests passed on macOS with one deprecation warning.
+  PDF extraction, structured provider responses, evidence validation,
+  manual extraction approval and AI anomaly hypotheses are implemented.
+  See [the AI workflow](ai-workflow.md).
 
 ## Current Task
 
-Step 1.4 - Verify CSV upload, local storage and preview on the development Mac.
-The upload stores metadata in `documents`. A `PARSED` file passed CSV structure
-checks. Business fields and ledger entries have not been validated or imported.
-
-- [ ] Run all backend tests with the PostgreSQL container healthy.
-- [ ] POST `data/synthetic/sample_purchase_orders.csv` as `PURCHASE_ORDER`
-      to `/api/v1/documents`. Check for HTTP 201, PARSED and 3 data rows.
-- [ ] GET `/api/v1/documents/{id}/preview?limit=1` using the returned ID.
-      Check for one visible row, SKU LAP-001 and a total row count of 3.
+Step 2.2 - Verify durable processing jobs, Redis/Celery worker, dispatcher,
+retries, idempotent claims and recovery. See [async jobs](async-jobs.md).
 
 ## Development Roadmap
 
 - [x] Phase 0: Planning and initialization
-- [ ] Phase 1: Backend and database
+- [x] Phase 1: Backend and database
 - [ ] Phase 2: AI and asynchronous processing
 - [ ] Phase 3: Frontend and authentication
 - [ ] Phase 4: Cloud infrastructure and CI/CD
@@ -51,6 +66,15 @@ checks. Business fields and ledger entries have not been validated or imported.
 - Node.js compatibility will be verified during frontend setup.
 - Cloud infrastructure has not been provisioned.
 - Performance targets have not been measured.
+- The reconciliation workflow persists run-scoped normalized records, not
+  authoritative business master tables. ERP/master-data integration is pending.
+- Background jobs have durable status and recovery. Direct synchronous endpoints
+  remain for compatibility; do not invoke both for the same paid operation.
+  Provider calls may be repeated after an ambiguous failure. Per-attempt history
+  and heartbeat lease renewal are deferred.
+- Digital PDF extraction requires manual acceptance. OCR, authenticated review
+  actors, malicious PDF isolation, and live-model quality measurements are pending.
+- Successful AI usage is recorded; failed-call usage and pricing telemetry are pending.
 
 ## Verified Local Environment
 
@@ -63,4 +87,5 @@ checks. Business fields and ledger entries have not been validated or imported.
 
 ## Next Task
 
-After local verification, create reproducible synthetic three-way matching cases.
+After local verification, Phase 2 is complete. Begin Phase 3 with
+authentication, authorization and user-facing workflow integration.

@@ -1,3 +1,6 @@
+from app.models import ai as ai
+from app.models import job as job
+from app.models import reconciliation as reconciliation
 from app.models.document import Document
 from app.models.goods_receipt import GoodsReceipt, GoodsReceiptItem
 from app.models.invoice import Invoice, InvoiceItem

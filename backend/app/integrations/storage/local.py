@@ -8,9 +8,11 @@ class LocalStorage:
     def __init__(self, root: Path):
         self.root = root
 
-    def save(self, content: bytes) -> str:
+    def save(self, content: bytes, suffix: str = ".csv") -> str:
         self.root.mkdir(parents=True, exist_ok=True)
-        key = f"{uuid4().hex}.csv"
+        if suffix not in {".csv", ".pdf"}:
+            raise ValueError("Unsupported stored file suffix")
+        key = f"{uuid4().hex}{suffix}"
         path = self.root / key
         handle = path.open("xb")
         try:

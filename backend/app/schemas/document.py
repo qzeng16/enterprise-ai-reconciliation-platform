@@ -32,3 +32,22 @@ class DocumentPreview(BaseModel):
     row_count: int
     columns: list[str]
     rows: list[dict[str, str]]
+
+
+class ValidationErrorDetail(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    code: str
+    field: str
+    record_number: int | None
+    message: str
+
+
+class DocumentValidationResponse(BaseModel):
+    document_id: int
+    valid: bool
+    row_count: int
+    normalized_row_count: int
+    error_count: int
+    errors: list[ValidationErrorDetail]
+    errors_truncated: bool
