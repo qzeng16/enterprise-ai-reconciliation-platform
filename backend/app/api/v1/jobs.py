@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 
+from app.api.dependencies_auth import Writer
 from app.api.v1.documents import DatabaseSession
 from app.api.v1.reconciliations import Limit, Offset
 from app.models.job import ProcessingJob
@@ -32,11 +33,12 @@ PublishDependency = Annotated[Publisher, Depends(get_publisher)]
 @router.post("", response_model=JobResponse, status_code=202)
 def create_job(
     request: JobRequest,
+    actor: Writer,
     db: DatabaseSession,
     publish: PublishDependency,
     response: Response,
 ):
-    job, created = submit(db, request)
+    job, created = submit(db, request, actor_id=actor.id)
     job_id = job.id
     dispatch_due(db, publish, job_id=job_id)
     if not created:
@@ -73,9 +75,11 @@ def get_job(job_id: UUID, db: DatabaseSession):
 
 
 @router.post("/{job_id}/retry", response_model=JobResponse, status_code=202)
-def retry_job(job_id: UUID, db: DatabaseSession, publish: PublishDependency):
+def retry_job(
+    job_id: UUID, db: DatabaseSession, publish: PublishDependency, actor: Writer
+):
     try:
-        retry_failed(db, job_id)
+        retry_failed(db, job_id, actor_id=actor.id)
     except JobNotFound as exc:
         db.rollback()
         raise HTTPException(404, detail=str(exc)) from exc

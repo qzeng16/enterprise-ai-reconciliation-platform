@@ -13,6 +13,7 @@ from app.models.ai import DocumentExtraction
 from app.parsers.csv_parser import iter_csv_rows
 from app.parsers.pdf_parser import parse_pdf_text
 from app.schemas.document import DocumentPreview, DocumentType
+from app.services.audit import record_event
 
 logger = logging.getLogger(__name__)
 MAX_FILE_SIZE = 20 * 1024 * 1024
@@ -40,7 +41,11 @@ class DocumentService:
         self.storage = storage
 
     def upload(
-        self, filename: str, document_type: DocumentType, content: bytes
+        self,
+        filename: str,
+        document_type: DocumentType,
+        content: bytes,
+        actor_id: int | None = None,
     ) -> tuple[Document, int]:
         filename = Path(filename.replace("\\", "/")).name
         if not filename or len(filename) > 255 or not filename.isprintable():
@@ -71,6 +76,11 @@ class DocumentService:
         try:
             self.db.add(document)
             self.db.flush()
+            if actor_id is not None:
+                record_event(
+                    self.db, actor_id, "DOCUMENT_UPLOADED", "document", document.id
+                )
+                self.db.flush()
         except Exception:
             try:
                 self.db.rollback()

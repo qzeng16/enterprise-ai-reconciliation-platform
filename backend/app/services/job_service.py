@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.queue_config import DISPATCH_LEASE_SECONDS, LEASE_SECONDS, queue_settings
 from app.models.job import ProcessingJob
 from app.schemas.job import JobRequest, JobStatus
+from app.services.audit import record_event
 
 logger = logging.getLogger(__name__)
 Publisher = Callable[[UUID], None]
@@ -36,6 +37,7 @@ class ClaimedJob:
     payload: dict
     token: UUID
     attempt_count: int
+    actor_id: int | None
 
 
 def db_now(db: Session) -> datetime:
@@ -50,7 +52,9 @@ def find_job(db: Session, job_id: UUID) -> ProcessingJob:
     return job
 
 
-def submit(db: Session, request: JobRequest) -> tuple[ProcessingJob, bool]:
+def submit(
+    db: Session, request: JobRequest, actor_id: int | None = None
+) -> tuple[ProcessingJob, bool]:
     payload = request.model_dump(mode="json", exclude={"kind"})
     fingerprint = hashlib.sha256(
         json.dumps(
@@ -62,6 +66,8 @@ def submit(db: Session, request: JobRequest) -> tuple[ProcessingJob, bool]:
         insert(ProcessingJob)
         .values(
             fingerprint=fingerprint,
+            created_by=actor_id,
+            requested_by=actor_id,
             kind=request.kind,
             payload=payload,
             status=JobStatus.PENDING,
@@ -81,6 +87,15 @@ def submit(db: Session, request: JobRequest) -> tuple[ProcessingJob, bool]:
     )
     if job is None:
         raise RuntimeError("Committed job not available")
+    if actor_id is not None:
+        record_event(
+            db,
+            actor_id,
+            "JOB_SUBMITTED" if job_id is not None else "JOB_REUSED",
+            "job",
+            job.id,
+            {"kind": job.kind},
+        )
     db.commit()
     return job, job_id is not None
 
@@ -206,7 +221,9 @@ def claim(db: Session, job_id: UUID) -> ClaimedJob | None:
     job.error_code = None
     job.error_message = None
     job.updated_at = now
-    claimed = ClaimedJob(job.id, job.kind, dict(job.payload), token, job.attempt_count)
+    claimed = ClaimedJob(
+        job.id, job.kind, dict(job.payload), token, job.attempt_count, job.requested_by
+    )
     db.commit()
     return claimed
 
@@ -262,7 +279,9 @@ def finish(
     return True
 
 
-def retry_failed(db: Session, job_id: UUID) -> ProcessingJob:
+def retry_failed(
+    db: Session, job_id: UUID, actor_id: int | None = None
+) -> ProcessingJob:
     now = db_now(db)
     job = db.scalar(
         select(ProcessingJob)
@@ -276,6 +295,9 @@ def retry_failed(db: Session, job_id: UUID) -> ProcessingJob:
         raise JobConflict("Only a failed job can be manually retried")
     job.status = JobStatus.PENDING
     job.manual_retry_count += 1
+    job.requested_by = actor_id
+    if actor_id is not None:
+        record_event(db, actor_id, "JOB_RETRIED", "job", job.id)
     job.attempt_count = 0
     job.available_at = now
     job.dispatch_after = now

@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.api.dependencies_auth import Writer
 from app.db.session import get_db
 from app.integrations.storage.local import LocalStorage, storage
 from app.models import Document
@@ -42,6 +43,7 @@ StorageDependency = Annotated[LocalStorage, Depends(get_storage)]
 
 @router.post("", response_model=DocumentUploadResponse, status_code=201)
 def upload_document(
+    actor: Writer,
     db: DatabaseSession,
     file_storage: StorageDependency,
     file: Annotated[UploadFile, File()],
@@ -53,6 +55,7 @@ def upload_document(
             filename=file.filename or "",
             document_type=document_type,
             content=file.file.read(MAX_FILE_SIZE + 1),
+            actor_id=actor.id,
         )
     except UnsupportedFileError as exc:
         raise HTTPException(415, detail=str(exc)) from exc

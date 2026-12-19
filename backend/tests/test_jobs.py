@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from auth_support import authenticate_client
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -67,6 +68,7 @@ def context(tmp_path, monkeypatch):
         )
         try:
             with TestClient(app) as client:
+                authenticate_client(client, connection, monkeypatch)
                 yield client, sessions, storage, published
         finally:
             transaction.rollback()

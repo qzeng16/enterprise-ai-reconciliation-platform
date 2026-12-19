@@ -51,6 +51,8 @@ class JobResult(BaseModel):
 class JobResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
+    created_by: int | None
+    requested_by: int | None
     kind: JobKind
     payload: dict
     status: JobStatus

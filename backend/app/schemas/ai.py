@@ -59,6 +59,7 @@ class ExtractionResponse(BaseModel):
     usage: AIUsage
     created_at: datetime
     reviewed_at: datetime | None
+    reviewed_by: int | None
 
 
 class ExplanationResponse(BaseModel):

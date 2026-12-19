@@ -16,6 +16,7 @@ from app.models.reconciliation import (
 )
 from app.parsers.pdf_parser import parse_pdf_text
 from app.schemas.document import DocumentType
+from app.services.audit import record_event
 from app.services.document_service import DocumentService
 
 
@@ -55,7 +56,9 @@ class AIService:
             raise AIMissingResource("Document extraction not found")
         return record
 
-    def create_extraction(self, document_id: int) -> tuple[DocumentExtraction, bool]:
+    def create_extraction(
+        self, document_id: int, actor_id: int | None = None
+    ) -> tuple[DocumentExtraction, bool]:
         document = self.db.get(Document, document_id)
         if document is None:
             raise AIMissingResource("Document not found")
@@ -90,10 +93,16 @@ class AIService:
             .returning(DocumentExtraction.id)
         )
         record = self.extraction(document_id)
+        if record_id is not None and actor_id is not None:
+            record_event(
+                self.db, actor_id, "EXTRACTION_CREATED", "extraction", record_id
+            )
         self.db.commit()
         return record, record_id is not None
 
-    def review_extraction(self, document_id: int, decision: str) -> DocumentExtraction:
+    def review_extraction(
+        self, document_id: int, decision: str, actor_id: int
+    ) -> DocumentExtraction:
         record = self.db.scalar(
             select(DocumentExtraction)
             .where(DocumentExtraction.document_id == document_id)
@@ -113,6 +122,15 @@ class AIService:
             self.documents.read_verified_content(document)
         record.status = status
         record.reviewed_at = func.now()
+        record.reviewed_by = actor_id
+        record_event(
+            self.db,
+            actor_id,
+            "EXTRACTION_REVIEWED",
+            "extraction",
+            record.id,
+            {"decision": decision},
+        )
         self.db.flush()
         self.db.refresh(record)
         self.db.commit()
@@ -128,7 +146,9 @@ class AIService:
             raise AIMissingResource("Anomaly explanation not found")
         return record
 
-    def create_explanation(self, anomaly_id: int) -> tuple[AnomalyExplanation, bool]:
+    def create_explanation(
+        self, anomaly_id: int, actor_id: int | None = None
+    ) -> tuple[AnomalyExplanation, bool]:
         anomaly = self.db.get(ReconciliationAnomaly, anomaly_id)
         if anomaly is None:
             raise AIMissingResource("Anomaly not found")
@@ -191,5 +211,9 @@ class AIService:
             .returning(AnomalyExplanation.id)
         )
         record = self.explanation(anomaly_id)
+        if record_id is not None and actor_id is not None:
+            record_event(
+                self.db, actor_id, "EXPLANATION_CREATED", "explanation", record_id
+            )
         self.db.commit()
         return record, record_id is not None

@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from auth_support import authenticate_client
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from test_ai_workflow import FixtureProvider, candidate, usage
@@ -43,6 +44,7 @@ def context(tmp_path, monkeypatch):
         monkeypatch.setitem(app.dependency_overrides, get_provider, lambda: provider)
         try:
             with TestClient(app) as client:
+                authenticate_client(client, connection, monkeypatch)
                 yield client, directory, provider
         finally:
             transaction.rollback()

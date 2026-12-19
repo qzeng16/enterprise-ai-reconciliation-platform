@@ -18,6 +18,7 @@ from app.models.reconciliation import (
     ReconciliationSource,
 )
 from app.schemas.document import DocumentType
+from app.services.audit import record_event
 from app.services.document_service import DocumentService, ExtractionRequiredError
 
 ENGINE_VERSION = "three-way-v1"
@@ -48,7 +49,9 @@ class ReconciliationService:
         self.db = db
         self.documents = DocumentService(db, storage)
 
-    def create(self, ids: list[int]) -> tuple[ReconciliationRun, bool]:
+    def create(
+        self, ids: list[int], actor_id: int | None = None
+    ) -> tuple[ReconciliationRun, bool]:
         docs = {
             doc.id: doc
             for doc in self.db.scalars(select(Document).where(Document.id.in_(ids)))
@@ -206,5 +209,9 @@ class ReconciliationService:
         # Flush and hydrate before committing so no extra read is needed afterward.
         self.db.flush()
         run = self.db.get_one(ReconciliationRun, run_id)
+        if actor_id is not None:
+            record_event(
+                self.db, actor_id, "RECONCILIATION_CREATED", "reconciliation", run_id
+            )
         self.db.commit()
         return run, True

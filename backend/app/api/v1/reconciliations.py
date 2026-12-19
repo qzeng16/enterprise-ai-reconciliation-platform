@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.dependencies_auth import Writer
 from app.api.v1.documents import DatabaseSession, StorageDependency
 from app.domain.reconciliation import AnomalyCode, ReconciliationInputError
 from app.models.reconciliation import (
@@ -45,12 +46,15 @@ Limit = Annotated[int, Query(ge=1, le=100)]
 )
 def create_run(
     body: ReconciliationRequest,
+    actor: Writer,
     db: DatabaseSession,
     file_storage: StorageDependency,
     response: Response,
 ):
     try:
-        run, created = ReconciliationService(db, file_storage).create(body.document_ids)
+        run, created = ReconciliationService(db, file_storage).create(
+            body.document_ids, actor_id=actor.id
+        )
     except MissingDocumentError as exc:
         db.rollback()
         raise HTTPException(404, detail=str(exc)) from exc

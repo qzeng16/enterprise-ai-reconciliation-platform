@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.dependencies_auth import Reviewer, Writer
 from app.api.v1.documents import DatabaseSession, StorageDependency
 from app.integrations.llm.provider import (
     AIInvalidOutput,
@@ -89,8 +90,10 @@ def pdf_text(document_id: int, service: Service):
     status_code=201,
     responses={200: {"model": ExtractionResponse}},
 )
-def create_extraction(document_id: int, service: Service, response: Response):
-    record, created = call(service, service.create_extraction, document_id)
+def create_extraction(
+    document_id: int, service: Service, response: Response, actor: Writer
+):
+    record, created = call(service, service.create_extraction, document_id, actor.id)
     if not created:
         response.status_code = 200
     return record
@@ -104,8 +107,12 @@ def get_extraction(document_id: int, service: Service):
 @router.post(
     "/documents/{document_id}/extraction/review", response_model=ExtractionResponse
 )
-def review_extraction(document_id: int, body: ExtractionReview, service: Service):
-    return call(service, service.review_extraction, document_id, body.decision)
+def review_extraction(
+    document_id: int, body: ExtractionReview, service: Service, actor: Reviewer
+):
+    return call(
+        service, service.review_extraction, document_id, body.decision, actor.id
+    )
 
 
 @router.post(
@@ -114,8 +121,10 @@ def review_extraction(document_id: int, body: ExtractionReview, service: Service
     status_code=201,
     responses={200: {"model": ExplanationResponse}},
 )
-def create_explanation(anomaly_id: int, service: Service, response: Response):
-    record, created = call(service, service.create_explanation, anomaly_id)
+def create_explanation(
+    anomaly_id: int, service: Service, response: Response, actor: Writer
+):
+    record, created = call(service, service.create_explanation, anomaly_id, actor.id)
     if not created:
         response.status_code = 200
     return record

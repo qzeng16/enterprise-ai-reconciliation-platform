@@ -4,6 +4,7 @@ from pathlib import Path
 from threading import Barrier
 
 import pytest
+from auth_support import authenticate_client
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
@@ -57,6 +58,7 @@ def client(tmp_path, monkeypatch):
         )
         try:
             with TestClient(app) as test_client:
+                authenticate_client(test_client, connection, monkeypatch)
                 yield test_client
         finally:
             transaction.rollback()

@@ -15,6 +15,8 @@ from app.integrations.llm.provider import (
     LLMProvider,
 )
 from app.integrations.storage.local import LocalStorage
+from app.models.auth import User
+from app.schemas.auth import Role
 from app.services.ai_service import (
     AIConflict,
     AIInputError,
@@ -36,6 +38,14 @@ SessionFactory = Callable[[], Session]
 def perform(
     db: Session, job: ClaimedJob, storage: LocalStorage, provider: LLMProvider
 ) -> dict:
+    if job.actor_id is not None:
+        actor = db.get(User, job.actor_id)
+        if (
+            actor is None
+            or not actor.is_active
+            or actor.role not in {Role.ADMIN, Role.ANALYST}
+        ):
+            raise AIConflict("Job requester no longer has processing access")
     if job.kind == "RECONCILE":
         record, _ = ReconciliationService(db, storage).create(
             job.payload["document_ids"]
@@ -43,10 +53,10 @@ def perform(
         return {"resource_type": "reconciliation", "resource_id": record.id}
     ai = AIService(db, storage, provider)
     if job.kind == "EXTRACT":
-        record, _ = ai.create_extraction(job.payload["document_id"])
+        record, _ = ai.create_extraction(job.payload["document_id"], job.actor_id)
         return {"resource_type": "extraction", "resource_id": record.id}
     if job.kind == "EXPLAIN":
-        record, _ = ai.create_explanation(job.payload["anomaly_id"])
+        record, _ = ai.create_explanation(job.payload["anomaly_id"], job.actor_id)
         return {"resource_type": "explanation", "resource_id": record.id}
     raise ValueError("Unknown job kind")
 
