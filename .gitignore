@@ -45,3 +45,7 @@ logs/
 
 # Reproducible synthetic PDF fixtures
 /data/synthetic/ai_pdf/
+
+# Browser tests
+/frontend/playwright-report/
+/frontend/test-results/

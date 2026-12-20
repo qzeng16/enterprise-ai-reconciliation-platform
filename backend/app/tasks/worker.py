@@ -48,7 +48,7 @@ def perform(
             raise AIConflict("Job requester no longer has processing access")
     if job.kind == "RECONCILE":
         record, _ = ReconciliationService(db, storage).create(
-            job.payload["document_ids"]
+            job.payload["document_ids"], actor_id=job.actor_id
         )
         return {"resource_type": "reconciliation", "resource_id": record.id}
     ai = AIService(db, storage, provider)

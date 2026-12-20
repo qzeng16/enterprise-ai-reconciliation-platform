@@ -44,11 +44,15 @@ Phase 3 - Frontend and authentication.
   The real queue smoke test passed through Redis, Celery and PostgreSQL
   (13 invoices, 6 matched, 7 anomalous). See [async jobs](async-jobs.md).
 
+- Step 3.1 - 201 tests passed on macOS with one deprecation warning.
+  Authentication, account approval, RBAC, audit events, anomaly reviews
+  and immutable reports are implemented. See [authentication and review](auth-and-review.md).
+
 ## Current Task
 
-Step 3.1 - Verify authentication, account approval, RBAC, audit events,
-anomaly reviews and immutable reports on macOS.
-See [authentication and review](auth-and-review.md).
+Step 3.2 - Verify the React/TypeScript frontend, including login, uploads,
+job tracking, reconciliation results, reviews, reports and admin controls.
+See [web workspace](frontend.md).
 
 ## Development Roadmap
 
@@ -71,7 +75,9 @@ See [authentication and review](auth-and-review.md).
 - Files are retained when a database commit outcome is uncertain. Orphan
   recovery and duplicate handling remain open.
 - The test client still emits an HTTPX deprecation warning.
-- Node.js compatibility will be verified during frontend setup.
+- Frontend session tokens are kept in memory; page reload requires sign-in.
+- Dependency lock and local production build are verified in the sandbox;
+  macOS Intel build and browser workflow verification are pending.
 - Cloud infrastructure has not been provisioned.
 - Performance targets have not been measured.
 - The reconciliation workflow persists run-scoped normalized records, not
@@ -95,5 +101,6 @@ See [authentication and review](auth-and-review.md).
 
 ## Next Task
 
-After Step 3.1 is verified locally, implement the React/TypeScript dashboard,
-including login, upload, job tracking, review and reporting workflows.
+After local frontend verification, containerize the UI and services, add
+GitHub Actions CI, then plan a low-cost AWS deployment with explicit cost
+and security review before provisioning resources.
