@@ -1,0 +1,178 @@
+{
+  "recorded_at": "2026-12-20T06:02:30.114165+00:00",
+  "local_engine": [
+    {
+      "dataset": "synthetic_three_way_matching",
+      "invoice_submissions": 13,
+      "matched": 6,
+      "exceptions": 7,
+      "exact_label_accuracy": 1.0,
+      "anomaly_label_precision": 1.0,
+      "anomaly_label_recall": 1.0,
+      "anomaly_label_f1": 1.0,
+      "true_positive_labels": 7,
+      "false_positive_labels": 0,
+      "false_negative_labels": 0,
+      "parse_and_reconcile_seconds": 0.003025,
+      "incorrect_results": [],
+      "batches": 1,
+      "scenarios": 10,
+      "repetitions": 3,
+      "elapsed_seconds": [
+        0.003025,
+        0.002853,
+        0.00183
+      ],
+      "median_parse_and_reconcile_seconds": 0.002853,
+      "median_invoice_submissions_per_second": 4556.607,
+      "all_repetitions_exact": true
+    },
+    {
+      "dataset": "synthetic_three_way_matching",
+      "invoice_submissions": 130,
+      "matched": 60,
+      "exceptions": 70,
+      "exact_label_accuracy": 1.0,
+      "anomaly_label_precision": 1.0,
+      "anomaly_label_recall": 1.0,
+      "anomaly_label_f1": 1.0,
+      "true_positive_labels": 70,
+      "false_positive_labels": 0,
+      "false_negative_labels": 0,
+      "parse_and_reconcile_seconds": 0.014462,
+      "incorrect_results": [],
+      "batches": 10,
+      "scenarios": 100,
+      "repetitions": 3,
+      "elapsed_seconds": [
+        0.014462,
+        0.012101,
+        0.011977
+      ],
+      "median_parse_and_reconcile_seconds": 0.012101,
+      "median_invoice_submissions_per_second": 10742.914,
+      "all_repetitions_exact": true
+    },
+    {
+      "dataset": "synthetic_three_way_matching",
+      "invoice_submissions": 1300,
+      "matched": 600,
+      "exceptions": 700,
+      "exact_label_accuracy": 1.0,
+      "anomaly_label_precision": 1.0,
+      "anomaly_label_recall": 1.0,
+      "anomaly_label_f1": 1.0,
+      "true_positive_labels": 700,
+      "false_positive_labels": 0,
+      "false_negative_labels": 0,
+      "parse_and_reconcile_seconds": 0.212809,
+      "incorrect_results": [],
+      "batches": 100,
+      "scenarios": 1000,
+      "repetitions": 3,
+      "elapsed_seconds": [
+        0.212809,
+        0.125921,
+        0.120717
+      ],
+      "median_parse_and_reconcile_seconds": 0.125921,
+      "median_invoice_submissions_per_second": 10323.933,
+      "all_repetitions_exact": true
+    }
+  ],
+  "cloud_workflow": {
+    "run_id": 4,
+    "job_id": "29b887cf-fc65-4e02-b7f0-cde25155d3f1",
+    "synthetic_document_ids": [
+      13,
+      14,
+      15,
+      16
+    ],
+    "engine_version": "three-way-v1",
+    "invoice_submissions": 13,
+    "exact_label_accuracy": 1.0,
+    "anomaly_label_precision": 1.0,
+    "anomaly_label_recall": 1.0,
+    "anomaly_label_f1": 1.0,
+    "true_positive_labels": 7,
+    "false_positive_labels": 0,
+    "false_negative_labels": 0,
+    "matched_flags_consistent": true,
+    "matched": 6,
+    "exceptions": 7,
+    "anomaly_count": 7,
+    "attempts": 1,
+    "duplicate_submission_reused_job": true,
+    "upload_wall_seconds": 0.86221,
+    "individual_upload_seconds": [
+      0.63152,
+      0.08031,
+      0.077145,
+      0.073082
+    ],
+    "job_client_observed_seconds": 1.250559,
+    "upload_and_job_client_observed_seconds": 2.112769,
+    "queue_wait_seconds": 0.170954,
+    "final_attempt_seconds": 0.673397,
+    "job_end_to_end_seconds": 0.844351,
+    "poll_interval_seconds": 0.5,
+    "note": "One observed synthetic run; polling adds delay. Not an SLA claim."
+  },
+  "cloud_read_load": {
+    "observed_at": "2026-12-20T05:44:29.892796+00:00",
+    "requests": 90,
+    "concurrency": 4,
+    "successes": 90,
+    "errors": 0,
+    "error_rate": 0.0,
+    "wall_seconds": 1.088,
+    "requests_per_second": 82.748,
+    "status_counts": {
+      "200": 90
+    },
+    "successful_latency": {
+      "mean_ms": 47.101,
+      "p50_ms": 41.845,
+      "p95_ms": 65.93,
+      "max_ms": 195.115
+    },
+    "endpoints": {
+      "/api/v1/documents": {
+        "requests": 30,
+        "successes": 30,
+        "errors": 0,
+        "mean_ms": 54.462,
+        "p50_ms": 46.524,
+        "p95_ms": 117.603,
+        "max_ms": 195.115
+      },
+      "/api/v1/info": {
+        "requests": 30,
+        "successes": 30,
+        "errors": 0,
+        "mean_ms": 42.475,
+        "p50_ms": 39.039,
+        "p95_ms": 58.148,
+        "max_ms": 117.731
+      },
+      "/health/ready": {
+        "requests": 30,
+        "successes": 30,
+        "errors": 0,
+        "mean_ms": 44.365,
+        "p50_ms": 41.13,
+        "p95_ms": 50.59,
+        "max_ms": 123.939
+      }
+    },
+    "server_sample": {
+      "sample_requests": 61,
+      "server_errors": 0,
+      "server_error_rate": 0.0,
+      "mean_latency_ms": 11.169,
+      "p95_latency_ms": 30.782,
+      "sample_capped": false
+    }
+  }
+}
