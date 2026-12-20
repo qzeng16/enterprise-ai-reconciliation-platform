@@ -39,7 +39,12 @@ if ! docker compose version >/dev/null 2>&1; then
     rm -rf "$TMP"
 fi
 docker compose version
-if ! docker buildx version >/dev/null 2>&1; then
+buildx_version="$(docker buildx version 2>/dev/null | awk '{print $2}' || true)"
+buildx_version="${buildx_version#v}"
+buildx_version="${buildx_version%%-*}"
+
+if [[ ! "$buildx_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ||
+      "$(printf '%s\n' 0.17.0 "$buildx_version" | sort -V | head -n 1)" != "0.17.0" ]]; then
     VERSION=v0.31.1
     BIN="buildx-$VERSION.linux-amd64"
     BASE="https://github.com/docker/buildx/releases/download/$VERSION"
