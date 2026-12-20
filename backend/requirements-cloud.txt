@@ -1,0 +1,2 @@
+# Optional AWS object storage (installed by the container and CI).
+boto3==1.45.5

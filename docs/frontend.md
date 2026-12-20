@@ -38,6 +38,9 @@ the development server is not a production deployment.
    document types. Upload requests store files and metadata.
 3. Preview any document and inspect its validation results. Select those
    four files in Documents and start a reconciliation.
+   Incorrect or obsolete uploads can be deleted from the library by an
+   administrator or analyst. See [document deletion](document-deletion.md)
+   for evidence retention and active-job restrictions.
 4. Processing Jobs polls the durable job status. A successful job opens
    its reconciliation result. Inspect the invoice results, source snapshots
    and anomaly evidence.
@@ -101,6 +104,6 @@ to the browser binary.
 ## Limitations
 
 This is a local MVP, not a public cloud deployment. No OCR, multi-tenant
-isolation, password recovery, SSO, refresh tokens, chart export or document
-deletion UI. Public deployment still requires HTTPS, production secret
+isolation, password recovery, SSO, refresh tokens, chart export, permanent
+file purge or document restoration UI. Public deployment still requires HTTPS, production secret
 management, request limits, monitoring and further security checks.

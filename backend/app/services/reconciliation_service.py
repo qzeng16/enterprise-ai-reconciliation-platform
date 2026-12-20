@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.domain.reconciliation import ReconciliationInput, reconcile
-from app.integrations.storage.local import LocalStorage
+from app.integrations.storage.base import ObjectStorage
 from app.models import Document
 from app.models.reconciliation import (
     ReconciliationAnomaly,
@@ -19,6 +19,11 @@ from app.models.reconciliation import (
 )
 from app.schemas.document import DocumentType
 from app.services.audit import record_event
+from app.services.document_lifecycle import (
+    DocumentLifecycleConflict,
+    lock_documents,
+    reject_archived,
+)
 from app.services.document_service import DocumentService, ExtractionRequiredError
 
 ENGINE_VERSION = "three-way-v1"
@@ -45,7 +50,7 @@ def _text(value: Decimal | str | None) -> str | None:
 
 
 class ReconciliationService:
-    def __init__(self, db: Session, storage: LocalStorage):
+    def __init__(self, db: Session, storage: ObjectStorage):
         self.db = db
         self.documents = DocumentService(db, storage)
 
@@ -56,6 +61,10 @@ class ReconciliationService:
             doc.id: doc
             for doc in self.db.scalars(select(Document).where(Document.id.in_(ids)))
         }
+        try:
+            reject_archived(list(docs.values()))
+        except DocumentLifecycleConflict as exc:
+            raise InvalidRunInput({"message": str(exc)}) from exc
         if len(docs) != len(ids):
             raise MissingDocumentError("One or more input documents do not exist")
         ordered = [docs[doc_id] for doc_id in ids]
@@ -120,6 +129,12 @@ class ReconciliationService:
             )
 
         results = reconcile(inputs)
+        # Recheck deletion just before writing a run, rather than holding row
+        # locks during parsing and matching. Source bytes are immutable.
+        try:
+            reject_archived(lock_documents(self.db, ids))
+        except DocumentLifecycleConflict as exc:
+            raise InvalidRunInput({"message": str(exc)}) from exc
         # Under PostgreSQL READ COMMITTED, concurrent identical submissions wait
         # on the unique constraint. A losing request reads the committed run.
         run_id = self.db.scalar(

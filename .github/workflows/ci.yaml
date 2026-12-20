@@ -1,0 +1,123 @@
+name: LedgerWorks CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ledgerworks_ci
+          POSTGRES_PASSWORD: isolated-ci-only
+          POSTGRES_DB: ledgerworks_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ledgerworks_ci -d ledgerworks_ci"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6380:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      APP_ENV: test
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ledgerworks_ci
+      POSTGRES_PASSWORD: isolated-ci-only
+      POSTGRES_DB: ledgerworks_ci
+      REDIS_URL: redis://127.0.0.1:6380/0
+      STORAGE_BACKEND: local
+      AI_ENABLED: "false"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - name: Install dependencies
+        run: |
+          for requirements in requirements.txt requirements-ai.txt requirements-queue.txt requirements-auth.txt requirements-cloud.txt; do
+            python -m pip install -r "$requirements"
+          done
+          python -m pip check
+      - run: python -m ruff check app scripts tests
+      - run: python -m alembic upgrade head
+      - run: python -m pytest -q --tb=short
+      - run: python -m scripts.smoke_queue --timeout 60
+
+  frontend:
+    name: Frontend validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --audit-level=high --omit=dev
+
+  containers:
+    name: Container build and integration smoke
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python scripts/init_stack.py
+      - name: Build and start the application
+        run: docker compose --env-file .env.stack -f compose.stack.yaml up -d --build --wait --wait-timeout 180
+      - run: bash scripts/verify_stack.sh
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          docker compose --env-file .env.stack -f compose.stack.yaml ps -a
+          docker compose --env-file .env.stack -f compose.stack.yaml logs --tail=100 migrate api worker dispatcher web
+      - name: Remove isolated CI containers and volumes
+        if: always()
+        run: |
+          if test -f .env.stack; then
+            docker compose --env-file .env.stack -f compose.stack.yaml down -v --remove-orphans
+          fi

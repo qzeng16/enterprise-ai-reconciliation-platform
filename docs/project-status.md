@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-Phase 3 - Frontend and authentication.
+Phase 4 - Cloud infrastructure and DevOps.
 
 ## Completed
 
@@ -48,18 +48,26 @@ Phase 3 - Frontend and authentication.
   Authentication, account approval, RBAC, audit events, anomaly reviews
   and immutable reports are implemented. See [authentication and review](auth-and-review.md).
 
+- Step 3.2 - The user successfully logged in on macOS and completed Run #69
+  with 13 submissions, 6 matched, 7 exceptions and 7 findings. An invalid
+  document classification was rejected by the worker before the corrected
+  inputs succeeded. The independent browser workflow also passed.
+  See [web workspace](frontend.md).
+
 ## Current Task
 
-Step 3.2 - Verify the React/TypeScript frontend, including login, uploads,
-job tracking, reconciliation results, reviews, reports and admin controls.
-See [web workspace](frontend.md).
+Step 4.1 - Containerization, local deployment verification, S3 storage
+adapter and GitHub Actions CI. The independent environment passed 218
+backend tests and the real queue smoke. S3 tests are SDK-stubbed.
+Docker builds and GitHub Actions execution require local/CI verification.
+See [containerization and CI](container-and-ci.md).
 
 ## Development Roadmap
 
 - [x] Phase 0: Planning and initialization
 - [x] Phase 1: Backend and database
 - [x] Phase 2: AI and asynchronous processing
-- [ ] Phase 3: Frontend and authentication
+- [x] Phase 3: Frontend and authentication
 - [ ] Phase 4: Cloud infrastructure and CI/CD
 - [ ] Phase 5: Production reliability
 - [ ] Phase 6: Evaluation and portfolio
@@ -76,8 +84,10 @@ See [web workspace](frontend.md).
   recovery and duplicate handling remain open.
 - The test client still emits an HTTPX deprecation warning.
 - Frontend session tokens are kept in memory; page reload requires sign-in.
-- Dependency lock and local production build are verified in the sandbox;
-  macOS Intel build and browser workflow verification are pending.
+- Dependency lock and production build have been validated; the browser
+  reconciliation workflow completed on macOS. Full CI is pending.
+- The local stack is isolated. Live S3, RDS, HTTPS and cloud deployment
+  require cost/security approval and deployment verification.
 - Cloud infrastructure has not been provisioned.
 - Performance targets have not been measured.
 - The reconciliation workflow persists run-scoped normalized records, not
@@ -101,6 +111,6 @@ See [web workspace](frontend.md).
 
 ## Next Task
 
-After local frontend verification, containerize the UI and services, add
-GitHub Actions CI, then plan a low-cost AWS deployment with explicit cost
-and security review before provisioning resources.
+Verify the local container stack and GitHub Actions run. Then plan and
+configure a low-cost AWS deployment with explicit cost/security approval,
+HTTPS, deployment verification and rollback.

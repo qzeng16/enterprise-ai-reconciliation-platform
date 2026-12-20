@@ -30,6 +30,8 @@ h3 { font-size: .94rem; font-weight: 650; }
 .primary:hover:not(:disabled) { background: #0d5148; }
 .secondary { background: white; color: #29434d; border: 1px solid #d5dfe0; }
 .secondary:hover:not(:disabled) { background: #f0f6f5; border-color: #a8c0bc; }
+.secondary.danger { color: #a53f35; border-color: #e2c6c2; }
+.secondary.danger:hover:not(:disabled) { background: #fff0ed; border-color: #c99790; }
 .small { min-height: 32px; padding: 6px 10px; font-size: .79rem; }
 .link, .link-button { color: #126a60; font-weight: 600; text-decoration: none; }
 .link:hover, .link-button:hover { text-decoration: underline; }

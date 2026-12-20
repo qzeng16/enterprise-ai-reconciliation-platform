@@ -15,7 +15,7 @@ from uuid import uuid4
 from sqlalchemy import delete, select
 
 from app.db.session import SessionLocal
-from app.integrations.storage.local import storage
+from app.integrations.storage.factory import storage
 from app.models import Document
 from app.models.job import ProcessingJob
 from app.models.reconciliation import ReconciliationRun, ReconciliationSource

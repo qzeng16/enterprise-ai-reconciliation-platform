@@ -6,7 +6,7 @@ export interface LoginResponse { access_token: string; token_type: 'bearer'; exp
 export type DocumentType = 'PURCHASE_ORDER' | 'GOODS_RECEIPT' | 'INVOICE'
 export interface BusinessDocument {
   id: number; filename: string; document_type: DocumentType; content_type: string;
-  file_size: number; checksum: string; status: string; created_at: string
+  file_size: number; checksum: string; status: string; created_at: string; archived_at: string | null
 }
 export interface Preview { document_id: number; row_count: number; columns: string[]; rows: Record<string, string>[] }
 export interface Validation {

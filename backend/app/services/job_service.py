@@ -16,6 +16,11 @@ from app.core.queue_config import DISPATCH_LEASE_SECONDS, LEASE_SECONDS, queue_s
 from app.models.job import ProcessingJob
 from app.schemas.job import JobRequest, JobStatus
 from app.services.audit import record_event
+from app.services.document_lifecycle import (
+    DocumentLifecycleConflict,
+    lock_documents,
+    reject_archived,
+)
 
 logger = logging.getLogger(__name__)
 Publisher = Callable[[UUID], None]
@@ -52,10 +57,24 @@ def find_job(db: Session, job_id: UUID) -> ProcessingJob:
     return job
 
 
+def _check_job_documents(db: Session, kind: str, payload: dict) -> None:
+    ids = []
+    if kind == "EXTRACT":
+        ids = [payload["document_id"]]
+    elif kind == "RECONCILE":
+        ids = payload["document_ids"]
+    if ids:
+        try:
+            reject_archived(lock_documents(db, ids))
+        except DocumentLifecycleConflict as exc:
+            raise JobConflict(str(exc)) from exc
+
+
 def submit(
     db: Session, request: JobRequest, actor_id: int | None = None
 ) -> tuple[ProcessingJob, bool]:
     payload = request.model_dump(mode="json", exclude={"kind"})
+    _check_job_documents(db, request.kind, payload)
     fingerprint = hashlib.sha256(
         json.dumps(
             ["jobs-v1", request.kind, payload], sort_keys=True, separators=(",", ":")
@@ -293,6 +312,7 @@ def retry_failed(
         raise JobNotFound("Job not found")
     if job.status != JobStatus.FAILED:
         raise JobConflict("Only a failed job can be manually retried")
+    _check_job_documents(db, job.kind, job.payload)
     job.status = JobStatus.PENDING
     job.manual_retry_count += 1
     job.requested_by = actor_id

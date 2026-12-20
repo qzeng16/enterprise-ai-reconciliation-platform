@@ -38,7 +38,11 @@ def create_job(
     publish: PublishDependency,
     response: Response,
 ):
-    job, created = submit(db, request, actor_id=actor.id)
+    try:
+        job, created = submit(db, request, actor_id=actor.id)
+    except JobConflict as exc:
+        db.rollback()
+        raise HTTPException(409, detail=str(exc)) from exc
     job_id = job.id
     dispatch_due(db, publish, job_id=job_id)
     if not created:

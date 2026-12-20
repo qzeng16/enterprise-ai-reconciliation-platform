@@ -396,3 +396,39 @@ def test_review_report_and_audit(context, tmp_path):
     assert client.get(f"{API}/audit-events", headers=headers(viewer)).status_code == 403
     with sessions() as db:
         assert db.get(ReconciliationAnomaly, aid).code == anomalies[0]["code"]
+
+
+def test_document_delete_permissions_and_audit(context):
+    from app.models.auth import AuditEvent
+
+    client, sessions, storage, admin, analyst, reviewer, viewer = context
+    url = f"{API}/documents"
+    response = client.post(
+        url,
+        headers=headers(analyst),
+        files={"file": ("wrong-type.csv", b"a,b\n1,2\n", "text/csv")},
+        data={"document_type": "PURCHASE_ORDER"},
+    )
+    assert response.status_code == 201
+    doc_id = response.json()["id"]
+    path = f"{url}/{doc_id}"
+    assert client.delete(path).status_code == 401
+    for user in (viewer, reviewer):
+        assert client.delete(path, headers=headers(user)).status_code == 403
+    assert client.delete(path, headers=headers(analyst)).status_code == 204
+    assert client.delete(path, headers=headers(admin)).status_code == 204
+    assert client.delete(f"{url}/-1", headers=headers(admin)).status_code == 404
+    assert all(
+        d["id"] != doc_id for d in client.get(url, headers=headers(admin)).json()
+    )
+    detail = client.get(path, headers=headers(admin)).json()
+    assert detail["archived_at"] is not None and detail["status"] == "PARSED"
+    assert client.get(f"{path}/preview", headers=headers(admin)).status_code == 200
+    with sessions() as db:
+        events = db.scalars(
+            select(AuditEvent).where(
+                AuditEvent.action == "DOCUMENT_DELETED",
+                AuditEvent.resource_id == str(doc_id),
+            )
+        ).all()
+        assert len(events) == 1 and events[0].actor_id == analyst.id

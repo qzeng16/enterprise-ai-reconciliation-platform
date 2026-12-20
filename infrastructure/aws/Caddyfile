@@ -1,0 +1,16 @@
+{
+    admin off
+}
+
+https://{$PUBLIC_IP} {
+    tls {
+        issuer acme https://acme-v02.api.letsencrypt.org/directory {
+            profile shortlived
+        }
+    }
+    header {
+        Strict-Transport-Security "max-age=86400"
+        -Server
+    }
+    reverse_proxy web:8080
+}

@@ -1,0 +1,120 @@
+# Isolated production-like LOCAL stack. No public port or AWS resources.
+name: ledgerworks-stack
+
+x-backend: &backend
+  image: ledgerworks-backend:local
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  environment:
+    APP_ENV: development
+    DEBUG: "false"
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: "5432"
+    POSTGRES_USER: ${STACK_POSTGRES_USER:?Run scripts/init_stack.py first}
+    POSTGRES_PASSWORD: ${STACK_POSTGRES_PASSWORD:?Run scripts/init_stack.py first}
+    POSTGRES_DB: ${STACK_POSTGRES_DB:?Run scripts/init_stack.py first}
+    JWT_SECRET: ${STACK_JWT_SECRET:?Run scripts/init_stack.py first}
+    REDIS_URL: redis://redis:6379/0
+    STORAGE_BACKEND: local
+    STORAGE_ROOT: /app/storage/documents
+    AI_ENABLED: "false"
+  volumes:
+    - documents:/app/storage
+  init: true
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${STACK_POSTGRES_USER:?Run scripts/init_stack.py first}
+      POSTGRES_PASSWORD: ${STACK_POSTGRES_PASSWORD:?Run scripts/init_stack.py first}
+      POSTGRES_DB: ${STACK_POSTGRES_DB:?Run scripts/init_stack.py first}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5).close()"]
+      interval: 5s
+      timeout: 6s
+      retries: 15
+      start_period: 10s
+    restart: unless-stopped
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "celery", "-A", "app.tasks.celery_app:celery_app", "worker", "--pool=solo", "--concurrency=1", "--loglevel=INFO"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    stop_grace_period: 260s
+    restart: unless-stopped
+
+  dispatcher:
+    <<: *backend
+    command: ["python", "-m", "scripts.dispatch_jobs", "--watch"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    image: ledgerworks-web:local
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "127.0.0.1:${STACK_WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  documents:

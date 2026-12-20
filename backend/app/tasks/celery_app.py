@@ -6,7 +6,7 @@ from celery.signals import worker_process_init
 from app.core.queue_config import TASK_HARD_LIMIT, VISIBILITY_SECONDS, queue_settings
 from app.db.session import SessionLocal, engine
 from app.integrations.llm.provider import build_provider
-from app.integrations.storage.local import storage
+from app.integrations.storage.factory import storage
 from app.tasks.worker import execute_job
 
 TASK_NAME = "reconciliation.execute_job"

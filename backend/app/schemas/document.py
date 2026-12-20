@@ -21,6 +21,7 @@ class DocumentResponse(BaseModel):
     checksum: str
     status: str
     created_at: datetime
+    archived_at: datetime | None = None
 
 
 class DocumentUploadResponse(DocumentResponse):

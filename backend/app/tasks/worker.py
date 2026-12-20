@@ -14,7 +14,7 @@ from app.integrations.llm.provider import (
     AIUnavailable,
     LLMProvider,
 )
-from app.integrations.storage.local import LocalStorage
+from app.integrations.storage.base import ObjectStorage
 from app.models.auth import User
 from app.schemas.auth import Role
 from app.services.ai_service import (
@@ -36,7 +36,7 @@ SessionFactory = Callable[[], Session]
 
 
 def perform(
-    db: Session, job: ClaimedJob, storage: LocalStorage, provider: LLMProvider
+    db: Session, job: ClaimedJob, storage: ObjectStorage, provider: LLMProvider
 ) -> dict:
     if job.actor_id is not None:
         actor = db.get(User, job.actor_id)
@@ -84,7 +84,7 @@ def classify(exc: Exception) -> tuple[str, str, bool]:
 def execute_job(
     job_id: UUID,
     session_factory: SessionFactory,
-    storage: LocalStorage,
+    storage: ObjectStorage,
     provider_factory: Callable[[], LLMProvider],
 ) -> None:
     with session_factory() as db:

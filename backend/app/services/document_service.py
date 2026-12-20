@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.ai_workflow import normalize_candidate
 from app.domain.normalization import NormalizationResult, normalize_csv
-from app.integrations.storage.local import LocalStorage
+from app.integrations.storage.base import ObjectStorage
 from app.models import Document
 from app.models.ai import DocumentExtraction
 from app.parsers.csv_parser import iter_csv_rows
@@ -36,7 +36,7 @@ class ExtractionRequiredError(ValueError):
 
 
 class DocumentService:
-    def __init__(self, db: Session, storage: LocalStorage):
+    def __init__(self, db: Session, storage: ObjectStorage):
         self.db = db
         self.storage = storage
 

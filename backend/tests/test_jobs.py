@@ -400,3 +400,61 @@ def test_concurrent_duplicate_submission_and_claim(tmp_path):
             if doc_id is not None:
                 db.execute(delete(Document).where(Document.id == doc_id))
             db.commit()
+
+
+def test_delete_blocks_active_jobs_and_preserves_completed_run(context, tmp_path):
+    client, sessions, storage, _ = context
+    ids = upload_csvs(client, tmp_path / "csv")
+    payload = {"kind": "RECONCILE", "document_ids": ids}
+    job_id = post_job(client, payload)
+    path = f"/api/v1/documents/{ids[0]}"
+    assert client.delete(path).status_code == 409
+    execute_job(job_id, sessions, storage, DisabledProvider)
+    run_id = view(client, job_id)["result"]["resource_id"]
+    before = client.get(f"/api/v1/reconciliations/{run_id}").json()
+    assert client.delete(path).status_code == 204
+    assert client.get(path).json()["archived_at"] is not None
+    assert client.get(f"{path}/preview").status_code == 200
+    assert client.get(f"/api/v1/reconciliations/{run_id}").json() == before
+    assert client.post(JOBS, json=payload).status_code == 409
+    assert (
+        client.post("/api/v1/reconciliations", json={"document_ids": ids}).status_code
+        == 422
+    )
+
+
+def test_delete_allows_failed_job_but_prevents_retry(context, tmp_path):
+    client, sessions, storage, _ = context
+    ids = upload_csvs(client, tmp_path / "csv")
+    payload = {"kind": "RECONCILE", "document_ids": [ids[0]]}
+    job_id = post_job(client, payload)
+    execute_job(job_id, sessions, storage, DisabledProvider)
+    assert view(client, job_id)["status"] == "FAILED"
+    assert client.delete(f"/api/v1/documents/{ids[0]}").status_code == 204
+    assert client.post(f"{JOBS}/{job_id}/retry").status_code == 409
+    assert view(client, job_id)["status"] == "FAILED"
+
+
+def test_deleted_pdf_cannot_start_extraction(context, tmp_path):
+    client, _, storage, _ = context
+    generate_pdf(tmp_path / "pdf")
+    pdf = next((tmp_path / "pdf").glob("*.pdf"))
+    response = client.post(
+        "/api/v1/documents",
+        files={"file": (pdf.name, pdf.read_bytes(), "application/pdf")},
+        data={"document_type": "INVOICE"},
+    )
+    assert response.status_code == 201
+    doc_id = response.json()["id"]
+    assert client.delete(f"/api/v1/documents/{doc_id}").status_code == 204
+    assert (
+        client.post(JOBS, json={"kind": "EXTRACT", "document_id": doc_id}).status_code
+        == 409
+    )
+    assert client.post(f"/api/v1/documents/{doc_id}/extraction").status_code == 409
+    assert (
+        client.post(
+            f"/api/v1/documents/{doc_id}/extraction/review", json={"decision": "ACCEPT"}
+        ).status_code
+        == 409
+    )

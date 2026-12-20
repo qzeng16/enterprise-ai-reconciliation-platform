@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.ai_workflow import explain, extract
 from app.integrations.llm.provider import LLMProvider
-from app.integrations.storage.local import LocalStorage
+from app.integrations.storage.base import ObjectStorage
 from app.models import Document
 from app.models.ai import AnomalyExplanation, DocumentExtraction
 from app.models.reconciliation import (
@@ -17,6 +17,11 @@ from app.models.reconciliation import (
 from app.parsers.pdf_parser import parse_pdf_text
 from app.schemas.document import DocumentType
 from app.services.audit import record_event
+from app.services.document_lifecycle import (
+    DocumentLifecycleConflict,
+    lock_documents,
+    reject_archived,
+)
 from app.services.document_service import DocumentService
 
 
@@ -33,7 +38,7 @@ class AIInputError(ValueError):
 
 
 class AIService:
-    def __init__(self, db: Session, storage: LocalStorage, provider: LLMProvider):
+    def __init__(self, db: Session, storage: ObjectStorage, provider: LLMProvider):
         self.db = db
         self.documents = DocumentService(db, storage)
         self.provider = provider
@@ -56,12 +61,20 @@ class AIService:
             raise AIMissingResource("Document extraction not found")
         return record
 
+    def _active_document(self, document_id: int) -> Document:
+        documents = lock_documents(self.db, [document_id])
+        if not documents:
+            raise AIMissingResource("Document not found")
+        try:
+            reject_archived(documents)
+        except DocumentLifecycleConflict as exc:
+            raise AIConflict(str(exc)) from exc
+        return documents[0]
+
     def create_extraction(
         self, document_id: int, actor_id: int | None = None
     ) -> tuple[DocumentExtraction, bool]:
-        document = self.db.get(Document, document_id)
-        if document is None:
-            raise AIMissingResource("Document not found")
+        document = self._active_document(document_id)
         if document.content_type != "application/pdf":
             raise AIConflict("Structured PDF extraction requires a PDF")
         try:
@@ -73,6 +86,7 @@ class AIService:
         # Release the read transaction before calling a remote provider.
         self.db.rollback()
         validated, result = extract(self.provider, pages, kind)
+        self._active_document(document_id)
         record_id = self.db.scalar(
             insert(DocumentExtraction)
             .values(
@@ -103,6 +117,7 @@ class AIService:
     def review_extraction(
         self, document_id: int, decision: str, actor_id: int
     ) -> DocumentExtraction:
+        self._active_document(document_id)
         record = self.db.scalar(
             select(DocumentExtraction)
             .where(DocumentExtraction.document_id == document_id)

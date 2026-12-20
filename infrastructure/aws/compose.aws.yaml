@@ -1,0 +1,130 @@
+name: ledgerworks-cloud
+
+x-backend: &backend
+  image: ledgerworks-backend:${RELEASE_SHA:?Release SHA required}
+  environment:
+    APP_ENV: production
+    DEBUG: "false"
+    POSTGRES_HOST: ${POSTGRES_HOST:?}
+    POSTGRES_PORT: "5432"
+    POSTGRES_USER: ledgerapp
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    POSTGRES_DB: ledgerworks
+    PGSSLMODE: verify-full
+    PGSSLROOTCERT: /etc/ledgerworks/rds-ca.pem
+    JWT_SECRET: ${JWT_SECRET:?}
+    REDIS_URL: redis://redis:6379/0
+    STORAGE_BACKEND: s3
+    S3_BUCKET: ${S3_BUCKET:?}
+    S3_PREFIX: documents
+    S3_REGION: us-east-2
+    AWS_DEFAULT_REGION: us-east-2
+    AWS_REGION: us-east-2
+    AWS_METADATA_SERVICE_TIMEOUT: "3"
+    AWS_METADATA_SERVICE_NUM_ATTEMPTS: "3"
+    AI_ENABLED: "false"
+  volumes:
+    - /opt/ledgerworks/rds-ca.pem:/etc/ledgerworks/rds-ca.pem:ro
+  init: true
+  mem_limit: 512m
+  logging: &logging
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *logging
+
+  migrate:
+    <<: *backend
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    restart: "no"
+
+  api:
+    <<: *backend
+    build:
+      context: ../..
+      dockerfile: backend/Dockerfile
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5).close()"]
+      interval: 5s
+      timeout: 6s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "celery", "-A", "app.tasks.celery_app:celery_app", "worker", "--pool=solo", "--concurrency=1", "--loglevel=INFO"]
+    depends_on:
+      redis:
+        condition: service_healthy
+    stop_grace_period: 260s
+    restart: unless-stopped
+
+  dispatcher:
+    <<: *backend
+    command: ["python", "-m", "scripts.dispatch_jobs", "--watch"]
+    depends_on:
+      redis:
+        condition: service_healthy
+    mem_limit: 256m
+    restart: unless-stopped
+
+  web:
+    image: ledgerworks-web:${RELEASE_SHA:?}
+    build:
+      context: ../..
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *logging
+
+  gateway:
+    image: caddy:2.11.3-alpine
+    environment:
+      PUBLIC_IP: ${PUBLIC_IP:?}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  redis-data:
+  caddy-data:
+  caddy-config:

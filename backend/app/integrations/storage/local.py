@@ -1,8 +1,6 @@
 from pathlib import Path
 from uuid import uuid4
 
-from app.core.config import PROJECT_ROOT
-
 
 class LocalStorage:
     def __init__(self, root: Path):
@@ -37,6 +35,3 @@ class LocalStorage:
 
     def delete(self, key: str) -> None:
         self._resolve(key).unlink(missing_ok=True)
-
-
-storage = LocalStorage(PROJECT_ROOT / "storage" / "documents")
