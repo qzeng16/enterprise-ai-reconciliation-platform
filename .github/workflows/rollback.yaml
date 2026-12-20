@@ -1,0 +1,39 @@
+name: LedgerWorks Rollback
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type ROLLBACK to restore the previous successful release (schema must match)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ledgerworks-aws-release
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'ROLLBACK' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-2
+          role-duration-seconds: 1800
+          role-session-name: ledgerworks-rollback-${{ github.run_id }}
+      - name: Restore previous compatible release and verify HTTPS
+        run: python infrastructure/aws/cd.py rollback

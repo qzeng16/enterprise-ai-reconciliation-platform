@@ -14,7 +14,12 @@ Parameters:
     Type: String
     AllowedValues: ['true', 'false']
     Default: 'false'
+  EnableGithubCD:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
 Conditions:
+  GithubCDEnabled: !Equals [!Ref EnableGithubCD, 'true']
   PublicHttpsEnabled: !Equals [!Ref EnablePublicHttps, 'true']
 Resources:
   Network:
@@ -289,6 +294,111 @@ Resources:
     Properties:
       AllocationId: !GetAtt ApplicationAddress.AllocationId
       InstanceId: !Ref ApplicationInstance
+  GithubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: GithubCDEnabled
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+  ReleaseDocument:
+    Type: AWS::SSM::Document
+    Condition: GithubCDEnabled
+    Properties:
+      DocumentType: Command
+      DocumentFormat: YAML
+      UpdateMethod: NewVersion
+      TargetType: /AWS::EC2::Instance
+      Content:
+        schemaVersion: '2.2'
+        description: Deploy a checksum-verified LedgerWorks release or restore its previous version
+        parameters:
+          Operation:
+            type: String
+            allowedValues: [deploy, rollback]
+          ReleaseSha:
+            type: String
+            default: '0000000000000000000000000000000000000000'
+            allowedPattern: '^[0-9a-f]{40}$'
+          ArchiveDigest:
+            type: String
+            default: '0000000000000000000000000000000000000000000000000000000000000000'
+            allowedPattern: '^[0-9a-f]{64}$'
+        mainSteps:
+          - action: aws:runShellScript
+            name: release
+            inputs:
+              timeoutSeconds: '3600'
+              runCommand:
+                - !Sub |
+                    #!/bin/bash
+                    set -euo pipefail
+                    umask 077
+                    export AWS_PAGER="" AWS_DEFAULT_REGION=${AWS::Region}
+                    root=/opt/ledgerworks
+                    install -d -m 700 "$root/releases"
+                    exec 8>"$root/transfer.lock"
+                    flock -n 8 || { echo "Another deployment or rollback is running"; exit 1; }
+                    operation='{{ Operation }}'
+                    if [[ "$operation" == rollback ]]; then
+                        test -x "$root/release-control.sh"
+                        bash "$root/release-control.sh" rollback
+                        exit
+                    fi
+                    [[ "$operation" == deploy ]]
+                    sha='{{ ReleaseSha }}'
+                    digest='{{ ArchiveDigest }}'
+                    [[ "$sha" =~ ^[0-9a-f]{40}$ && "$digest" =~ ^[0-9a-f]{64}$ ]]
+                    temp="$(mktemp -d "$root/releases/.incoming.XXXXXX")"
+                    trap 'rm -rf "$temp"' EXIT
+                    aws s3 cp "s3://${DocumentBucket}/releases/$sha.tar.gz" "$temp/release.tar.gz" --only-show-errors
+                    printf '%s  %s\n' "$digest" "$temp/release.tar.gz" | sha256sum -c -
+                    target="$root/releases/$sha"
+                    mkdir "$temp/source"
+                    tar --no-same-owner -xzf "$temp/release.tar.gz" -C "$temp/source"
+                    printf '%s\n' "$digest" > "$temp/source/.archive-sha256"
+                    if [[ -d "$target" ]]; then
+                        cmp "$target/.archive-sha256" "$temp/source/.archive-sha256"
+                    else
+                        mv "$temp/source" "$target"
+                    fi
+                    install -m 700 "$target/infrastructure/aws/release-control.sh" "$root/release-control.sh"
+                    bash "$root/release-control.sh" deploy "$target" '${DocumentBucket}' '${Database.Endpoint.Address}' '${ApplicationDatabaseSecret}' '${ApplicationAddress}'
+  GithubDeployRole:
+    Type: AWS::IAM::Role
+    Condition: GithubCDEnabled
+    Properties:
+      MaxSessionDuration: 7200
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GithubOidcProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                'token.actions.githubusercontent.com:aud': sts.amazonaws.com
+                'token.actions.githubusercontent.com:sub': 'repo:qzeng16/enterprise-ai-reconciliation-platform:ref:refs/heads/main'
+      Policies:
+        - PolicyName: PublishAndDeployOnly
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Ref AWS::StackId
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub '${DocumentBucket.Arn}/releases/*'
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${ReleaseDocument}'
+                  - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${ApplicationInstance}'
+              - Effect: Allow
+                Action: ssm:GetCommandInvocation
+                Resource: '*'
 Outputs:
   VpcId:
     Value: !Ref Network
@@ -310,3 +420,9 @@ Outputs:
     Value: !Ref DocumentBucket
   ApplicationSecretArn:
     Value: !Ref ApplicationDatabaseSecret
+  GithubDeployRoleArn:
+    Condition: GithubCDEnabled
+    Value: !GetAtt GithubDeployRole.Arn
+  ReleaseDocumentName:
+    Condition: GithubCDEnabled
+    Value: !Ref ReleaseDocument

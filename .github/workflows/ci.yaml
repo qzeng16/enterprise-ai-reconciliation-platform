@@ -1,4 +1,4 @@
-name: LedgerWorks CI
+name: LedgerWorks CI/CD
 on:
   push:
     branches: [main]
@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
@@ -121,3 +121,33 @@ jobs:
           if test -f .env.stack; then
             docker compose --env-file .env.stack -f compose.stack.yaml down -v --remove-orphans
           fi
+
+  deploy:
+    name: Deploy verified main commit to AWS
+    needs: [containers]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    concurrency:
+      group: ledgerworks-aws-release
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Validate deployment controller
+        run: python infrastructure/aws/test_cd.py -v
+      - uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-2
+          role-duration-seconds: 7200
+          role-session-name: ledgerworks-${{ github.run_id }}
+      - name: Publish, deploy and verify HTTPS
+        run: python infrastructure/aws/cd.py deploy
