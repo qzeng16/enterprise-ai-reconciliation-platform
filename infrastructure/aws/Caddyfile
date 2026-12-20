@@ -1,5 +1,6 @@
 {
     admin off
+    default_sni {$PUBLIC_IP}
 }
 
 https://{$PUBLIC_IP} {
