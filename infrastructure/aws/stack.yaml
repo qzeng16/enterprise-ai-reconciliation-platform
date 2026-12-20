@@ -379,7 +379,7 @@ Resources:
             Condition:
               StringEquals:
                 'token.actions.githubusercontent.com:aud': sts.amazonaws.com
-                'token.actions.githubusercontent.com:sub': 'repo:qzeng16/enterprise-ai-reconciliation-platform:ref:refs/heads/main'
+                'token.actions.githubusercontent.com:sub': 'repo:qzeng16@293011035/enterprise-ai-reconciliation-platform@1491796925:ref:refs/heads/main'
       Policies:
         - PolicyName: PublishAndDeployOnly
           PolicyDocument:
