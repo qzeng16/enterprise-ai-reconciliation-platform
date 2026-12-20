@@ -1,12 +1,13 @@
 """Process a claimed job using independent SQLAlchemy transaction boundaries."""
 
-import logging
 from collections.abc import Callable
+from time import perf_counter
 from uuid import UUID
 
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.orm import Session
 
+from app.core.observability import event
 from app.domain.reconciliation import ReconciliationInputError
 from app.integrations.llm.provider import (
     AIInvalidOutput,
@@ -31,7 +32,6 @@ from app.services.reconciliation_service import (
     SourceIntegrityError,
 )
 
-logger = logging.getLogger(__name__)
 SessionFactory = Callable[[], Session]
 
 
@@ -91,16 +91,34 @@ def execute_job(
         claimed = claim(db, job_id)
     if claimed is None:
         return
-    logger.info("Job started job_id=%s attempt=%s", job_id, claimed.attempt_count)
+    started = perf_counter()
+    tags = {
+        "job_id": str(job_id),
+        "kind": claimed.kind,
+        "attempt": claimed.attempt_count,
+    }
+    event("job_started", **tags)
     try:
         with session_factory() as db:
             result = perform(db, claimed, storage, provider_factory())
     except Exception as exc:
         code, message, retryable = classify(exc)
-        logger.warning("Job execution failed job_id=%s error_code=%s", job_id, code)
         with session_factory() as db:
-            finish(db, claimed, error=(code, message), retryable=retryable)
+            finalized = finish(db, claimed, error=(code, message), retryable=retryable)
+        event(
+            "job_attempt_failed",
+            **tags,
+            error_code=code,
+            retryable=retryable,
+            finalized=finalized,
+            duration_ms=round((perf_counter() - started) * 1000, 3),
+        )
         return
     with session_factory() as db:
         finalized = finish(db, claimed, result=result)
-    logger.info("Job finished job_id=%s finalized=%s", job_id, finalized)
+    event(
+        "job_attempt_finished",
+        **tags,
+        finalized=finalized,
+        duration_ms=round((perf_counter() - started) * 1000, 3),
+    )

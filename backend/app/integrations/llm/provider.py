@@ -8,6 +8,7 @@ from typing import Protocol
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from app.core.observability import event
 from app.schemas.ai import AIUsage
 
 
@@ -61,6 +62,36 @@ class OpenAIProvider:
         self.transport = transport
 
     def generate[T: BaseModel](
+        self,
+        schema: type[T],
+        instructions: str,
+        payload: dict,
+        prompt_version: str,
+        max_output_tokens: int,
+    ) -> StructuredResult[T]:
+        started = perf_counter()
+        try:
+            result = self._generate(
+                schema, instructions, payload, prompt_version, max_output_tokens
+            )
+        except Exception as exc:
+            event(
+                "llm_call_failed",
+                model=self.model,
+                error_type=type(exc).__name__,
+                duration_ms=round((perf_counter() - started) * 1000, 3),
+            )
+            raise
+        event(
+            "llm_call_completed",
+            model=result.usage.model,
+            input_tokens=result.usage.input_tokens,
+            output_tokens=result.usage.output_tokens,
+            duration_ms=result.usage.latency_ms,
+        )
+        return result
+
+    def _generate[T: BaseModel](
         self,
         schema: type[T],
         instructions: str,

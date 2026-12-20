@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.v1.router import api_router
 from app.core.config import settings
+from app.core.observability import RequestTelemetryMiddleware
 from app.db.session import engine
 
 logger = logging.getLogger(__name__)
@@ -15,6 +16,7 @@ app = FastAPI(
     version=settings.app_version,
     debug=settings.debug,
 )
+app.add_middleware(RequestTelemetryMiddleware)
 
 
 @app.get("/", tags=["System"])
