@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 264" width="1000" height="264" role="img" aria-labelledby="title desc">
+<title id="title">LedgerWorks — synthetic reconciliation on AWS</title>
+<desc id="desc">In run 4, six of thirteen submissions matched and seven were flagged. A duplicate request returned the existing job.</desc>
+<rect width="1000" height="264" rx="15" fill="#102843"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="36" y="43" fill="#AAC3DC" font-size="17" letter-spacing="2" font-weight="bold">LEDGERWORKS  /  AWS RUN 04</text>
+<text x="964" y="43" text-anchor="end" font-size="18" fill="#C1D4E6">Synthetic data · 20 Dec 2026</text>
+<text x="36" y="103" font-size="37" fill="#FFFFFF" font-weight="bold">13 invoice submissions</text>
+<g fill="#50D9BD">
+<rect x="36" y="130" width="64" height="19" rx="4"/><rect x="108" y="130" width="64" height="19" rx="4"/><rect x="180" y="130" width="64" height="19" rx="4"/><rect x="252" y="130" width="64" height="19" rx="4"/><rect x="324" y="130" width="64" height="19" rx="4"/><rect x="396" y="130" width="64" height="19" rx="4"/>
+<text x="36" y="185" font-size="22" font-weight="bold">6 matched</text></g>
+<g fill="#F9C573">
+<rect x="468" y="130" width="64" height="19" rx="4"/><rect x="540" y="130" width="64" height="19" rx="4"/><rect x="612" y="130" width="64" height="19" rx="4"/><rect x="684" y="130" width="64" height="19" rx="4"/><rect x="756" y="130" width="64" height="19" rx="4"/><rect x="828" y="130" width="64" height="19" rx="4"/><rect x="900" y="130" width="64" height="19" rx="4"/>
+<text x="468" y="185" font-size="22" font-weight="bold">7 flagged for review</text></g>
+<path d="M36 204H964" stroke="#3A536E"/>
+<text x="36" y="239" font-size="20" fill="#E0EAF4">A repeat request returned the original job without starting a second run.</text>
+</g></svg>

@@ -1,27 +1,26 @@
-# LedgerWorks — Enterprise AI Document & Reconciliation Platform
+# LedgerWorks · Invoice reconciliation and human review
 
-LedgerWorks is a finance operations workspace for three-way matching of
-purchase orders, goods receipts, and invoice submissions. It detects exceptions
-with deterministic business rules, preserves source evidence, and provides
-a human review, audit, and reporting workflow. Optional LLM-assisted PDF
-extraction and anomaly explanations are separated from financial decisions.
+[Workflow guide](docs/user-guide.md) · [Architecture](docs/system-architecture.md) · [Evaluation results](docs/evaluation-results.md) · [Local setup](docs/container-and-ci.md)
 
-**Live demo:** [LedgerWorks](https://13.184.9.110/) — approved-account access.
-The budget-limited demo may be shut down when not in use. No real customer data
-or shared administrator credentials are provided.
+LedgerWorks helps accounts payable teams investigate invoices before payment. It compares what was **ordered**, **received**, and **billed**, then shows the source records behind each exception. A reviewer can accept or reject a finding, leave a note, and save an audit report.
 
-## Product workflow
+![In a synthetic AWS run, 13 invoice submissions produced 6 matches and 7 exceptions. Repeating the request reused the original job.](docs/ledgerworks-run.svg)
 
-1. Sign in and upload synthetic PO, goods receipt and invoice documents.
-2. Select documents and submit a reconciliation job.
-3. Track the durable job status while a Celery worker processes the request.
-4. Inspect matches, quantity/price/amount discrepancies, missing records,
-   duplicates and source evidence.
-5. Review findings, accept or reject suggestions, and create a saved report.
+## Try the workflow
 
-CSV matching is deterministic. Digital-text PDF extraction and evidence-linked
-AI hypotheses are optional; the public demo intentionally disables paid LLM
-calls. OCR and real ERP integration are outside the current scope.
+1. Follow the [local setup](docs/container-and-ci.md) and use the [user guide](docs/user-guide.md) to generate four synthetic CSV files.
+2. Upload the purchase orders, goods receipts, invoices, and resubmissions. Select the four files and choose **Start reconciliation**.
+3. Open **Findings**. Compare the expected and actual values, inspect the source evidence, and record a review decision.
+
+**[Hosted demo](https://13.184.9.110/)** · Requires an approved account and may be offline to limit costs. Use synthetic data only. The [recorded cloud run](docs/evaluation-results.md) is available without signing in.
+
+## Design decisions
+
+- **Matching and AI.** Rules determine the reconciliation result. Optional LLM features extract fields from text PDFs and propose explanations with supporting evidence. The hosted demo disables live LLM calls.
+- **Retries and recovery.** PostgreSQL tracks each job while Redis and Celery handle queueing and execution. A repeated request can reuse the existing job. A recovery drill tests what happens when a worker’s lease expires.
+- **Review and audit.** Reviewers can challenge a finding without changing the underlying calculation. LedgerWorks does not authorize payments.
+
+The evaluation uses synthetic cases. Live model quality, time savings, and customer production capacity have not been measured. OCR and live ERP integration are outside the current scope.
 
 ## Architecture
 
